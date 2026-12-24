@@ -449,7 +449,7 @@
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  ScrollViewer.CanContentScroll="True"
                                  VirtualizingPanel.IsVirtualizing="True"
-                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 VirtualizingPanel.VirtualizationMode="Standard"
                                  VirtualizingPanel.ScrollUnit="Pixel">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -645,16 +645,16 @@
                             </Grid>
 
                             <!-- Clean Copy From Last User Turn(s) -->
-                            <TextBlock Text="From last user msg → end (clean)"
+                            <TextBlock Text="Copy from user message → end (clean)"
                                        FontSize="11"
                                        Foreground="{StaticResource AccentValBrush}"
-                                       ToolTip="Selects and copies user + assistant text messages from the Nth-last user message to the end, without thinking or tool calls."
+                                       ToolTip="Highlights and copies user + assistant text messages from the chosen user message to the end, without thinking or tool calls."
                                        Margin="0,0,0,7" />
-                            <UniformGrid Columns="3" Margin="0,0,0,6">
-                                <Button Style="{StaticResource QuickBtnStyle}" Content="1 user" Tag="1" Margin="0,0,3,0" ToolTip="Select &amp; copy cleanly from the last user message to end" Click="CopyFromLastUser_Click" />
-                                <Button Style="{StaticResource QuickBtnStyle}" Content="2 users" Tag="2" Margin="2,0,2,0" ToolTip="Select &amp; copy cleanly from the last 2 user messages to end" Click="CopyFromLastUser_Click" />
-                                <Button Style="{StaticResource QuickBtnStyle}" Content="3 users" Tag="3" Margin="3,0,0,0" ToolTip="Select &amp; copy cleanly from the last 3 user messages to end" Click="CopyFromLastUser_Click" />
-                            </UniformGrid>
+                            <StackPanel Margin="0,0,0,6">
+                                <Button Style="{StaticResource QuickBtnStyle}" HorizontalContentAlignment="Left" Padding="10,0" Content="From last user message" Tag="1" Margin="0,0,0,4" ToolTip="Select &amp; copy cleanly from the last user message to end" Click="CopyFromLastUser_Click" />
+                                <Button Style="{StaticResource QuickBtnStyle}" HorizontalContentAlignment="Left" Padding="10,0" Content="From 2nd last user message" Tag="2" Margin="0,0,0,4" ToolTip="Select &amp; copy cleanly from the 2nd last user message to end" Click="CopyFromLastUser_Click" />
+                                <Button Style="{StaticResource QuickBtnStyle}" HorizontalContentAlignment="Left" Padding="10,0" Content="From 3rd last user message" Tag="3" ToolTip="Select &amp; copy cleanly from the 3rd last user message to end" Click="CopyFromLastUser_Click" />
+                            </StackPanel>
                             <Grid Margin="0,0,0,15">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -663,13 +663,13 @@
                                 <TextBox x:Name="CustomUserTurnsBox"
                                          Grid.Column="0"
                                          Style="{StaticResource DarkTextBoxStyle}"
-                                         Text="1"
+                                         Text="4"
                                          Margin="0,0,5,0"
-                                         ToolTip="Number of latest user turns to include to the end" />
+                                         ToolTip="Start from the Nth last user message" />
                                 <Button Grid.Column="1"
                                         Style="{StaticResource QuickBtnStyle}"
                                         Padding="10,0"
-                                        Content="Select &amp; copy"
+                                        Content="From Nth last"
                                         Click="CopyFromCustomUser_Click" />
                             </Grid>
 

@@ -367,6 +367,7 @@ public partial class MainWindow : Window
     {
         if (!_isInitialized) return;
         RebuildDisplayMessages(scrollToEnd: false);
+        KeepSelectionInView();
     }
 
     private void OptionChanged(object sender, RoutedEventArgs e)
@@ -375,6 +376,21 @@ public partial class MainWindow : Window
         var opts = GetCurrentCopyOptions();
         foreach (var item in _displayMessages)
             item.ApplyDisplayOptions(opts);
+        UpdateSelectionUI();
+        KeepSelectionInView();
+    }
+
+    private void KeepSelectionInView()
+    {
+        var anchor = _displayMessages.FirstOrDefault(m => m.IsSelected);
+        if (anchor != null)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (_displayMessages.Contains(anchor))
+                    MessagesListBox.ScrollIntoView(anchor);
+            });
+        }
     }
 
     private void SubN_Checked(object sender, RoutedEventArgs e)

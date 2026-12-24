@@ -15,7 +15,7 @@ Built specifically for the multi-agent workflow: when **Claude Code**, **Cursor*
   - **pi agent** (`~/.pi/agent/sessions/**/*.jsonl`)
   - **dsh harness** (`~/.dsh/sessions/**/session.v4.jsonl.zstd` with native Zstd decompression + `session_projcache`)
 - **One-Click Token-Limit Handoff**:
-  - **From last user msg → end (clean)**: Click `1 user`, `2 users`, `3 users`, or any custom count to highlight and copy every user + assistant text message from that point to the end — stripping thinking and tool-call clutter automatically.
+  - **Copy from user message → end (clean)**: Click `From last user message`, `From 2nd last user message`, `From 3rd last user message`, or any custom Nth last user message to highlight and copy every user + assistant text message from that point to the end — stripping thinking and tool-call clutter automatically.
   - **Copy last N messages**: Quick buttons for `Last 1`, `Last 2`, `Last 3`, `Last 5`, or any custom `N`.
   - **Hide tool-only turns**: Filters out empty intermediate tool-call turns so you see only the messages meant for the user.
 - **Checkpoints / Steps Preservation**:

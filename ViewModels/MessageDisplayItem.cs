@@ -64,7 +64,14 @@ public sealed class MessageDisplayItem : INotifyPropertyChanged
     public bool IsSelected
     {
         get => Source.IsSelected;
-        set => Source.IsSelected = value;
+        set
+        {
+            if (Source.IsSelected != value)
+            {
+                Source.IsSelected = value;
+                OnPropertyChanged();
+            }
+        }
     }
 
     public Visibility ThinkingVisibility
