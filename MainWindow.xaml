@@ -1,0 +1,824 @@
+﻿<Window x:Class="ChatCopier.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Agent Stream Viewer"
+        Width="1240" Height="780"
+        MinWidth="920" MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource GroundBrush}"
+        Foreground="{StaticResource Ink2Brush}"
+        FontFamily="{StaticResource UiFont}"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="36"
+                            CornerRadius="0"
+                            GlassFrameThickness="0"
+                            ResizeBorderThickness="5"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Border x:Name="RootBorder"
+            Background="{StaticResource SidebarBrush}"
+            BorderBrush="{StaticResource BorderWindowBrush}"
+            BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Custom Dark Title Bar -->
+            <Border Grid.Row="0"
+                    Background="{StaticResource TitlebarBrush}"
+                    BorderBrush="{StaticResource BorderWindowBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="14,0,8,0">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="8" Height="8" Fill="{StaticResource AccentTitleBrush}" Margin="0,0,8,0" />
+                        <TextBlock Text="Agent Stream Viewer"
+                                   FontSize="12"
+                                   Foreground="{StaticResource Ink1Brush}"
+                                   VerticalAlignment="Center" />
+                        <Border Background="{StaticResource AccentStreamBgBrush}"
+                                CornerRadius="5"
+                                Padding="7,2"
+                                Margin="10,0,0,0"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="5" Height="5" Fill="{StaticResource AccentStreamFgBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TitleStatusText"
+                                           Text="Local Ready"
+                                           FontSize="11"
+                                           Foreground="{StaticResource AccentStreamFgBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button Style="{StaticResource WinBtnStyle}"
+                                ToolTip="Refresh chats (F5)"
+                                Click="RefreshBtn_Click"
+                                Margin="0,0,6,0">
+                            <Path Data="M17.65,6.35 A7.95,7.95 0 0,0 12,4 A8,8 0 1,0 19.73,14 M17.65,6.35 L21,6.35 L17.65,3"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="12" Height="12" Stretch="Uniform" />
+                        </Button>
+                        <Button Style="{StaticResource WinBtnStyle}" ToolTip="Minimize" Click="MinBtn_Click">
+                            <Path Data="M5,12 L19,12" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" Width="11" Height="11" Stretch="Uniform" />
+                        </Button>
+                        <Button Style="{StaticResource WinBtnStyle}" ToolTip="Maximize / Restore" Click="MaxBtn_Click">
+                            <Path Data="M4,4 L20,4 L20,20 L4,20 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" Width="10" Height="10" Stretch="Uniform" />
+                        </Button>
+                        <Button Style="{StaticResource WinCloseBtnStyle}" ToolTip="Close" Click="CloseBtn_Click">
+                            <Path Data="M6,6 L18,18 M18,6 L6,18" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" Width="11" Height="11" Stretch="Uniform" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 3-Pane Workspace -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="280" MinWidth="210" MaxWidth="440" />
+                    <ColumnDefinition Width="1" />
+                    <ColumnDefinition Width="*" MinWidth="360" />
+                    <ColumnDefinition Width="1" />
+                    <ColumnDefinition Width="278" MinWidth="230" MaxWidth="420" />
+                </Grid.ColumnDefinitions>
+
+                <!-- LEFT PANE: App Switcher + Chat List -->
+                <Grid Grid.Column="0" Background="{StaticResource SidebarBrush}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Horizontally Scrollable App Strip -->
+                    <Border Grid.Row="0"
+                            BorderBrush="{StaticResource BorderRuleBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="8,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button Grid.Column="0"
+                                    Style="{StaticResource ScrollArrowBtnStyle}"
+                                    Click="ScrollAppsLeft_Click"
+                                    ToolTip="Scroll apps left"
+                                    Margin="0,0,4,0">
+                                <Path Data="M15,18 L9,12 L15,6" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" Width="10" Height="10" Stretch="Uniform" />
+                            </Button>
+
+                            <ScrollViewer x:Name="AppScrollViewer"
+                                          Grid.Column="1"
+                                          HorizontalScrollBarVisibility="Hidden"
+                                          VerticalScrollBarVisibility="Disabled"
+                                          PreviewMouseWheel="AppScrollViewer_PreviewMouseWheel">
+                                <StackPanel x:Name="AppButtonsPanel" Orientation="Horizontal" />
+                            </ScrollViewer>
+
+                            <Button Grid.Column="2"
+                                    Style="{StaticResource ScrollArrowBtnStyle}"
+                                    Click="ScrollAppsRight_Click"
+                                    ToolTip="Scroll apps right"
+                                    Margin="4,0,0,0">
+                                <Path Data="M9,18 L15,12 L9,6" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" Width="10" Height="10" Stretch="Uniform" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <!-- Search Filter -->
+                    <Grid Grid.Row="1" Margin="8,8,8,2">
+                        <TextBox x:Name="SearchBox"
+                                 Style="{StaticResource DarkTextBoxStyle}"
+                                 TextChanged="SearchBox_TextChanged" />
+                        <TextBlock x:Name="SearchPlaceholder"
+                                   Text="Filter chats..."
+                                   Foreground="{StaticResource Ink6Brush}"
+                                   FontSize="11.5"
+                                   Margin="9,0,0,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False" />
+                    </Grid>
+
+                    <!-- Section Header -->
+                    <Grid Grid.Row="2" Margin="12,8,12,6">
+                        <TextBlock Text="Chats from selected app"
+                                   FontSize="11"
+                                   Foreground="{StaticResource Ink5Brush}" />
+                        <TextBlock x:Name="ChatCountText"
+                                   Text="0"
+                                   FontSize="11"
+                                   Foreground="{StaticResource Ink5Brush}"
+                                   HorizontalAlignment="Right" />
+                    </Grid>
+
+                    <!-- Chat List -->
+                    <ListBox x:Name="ChatListBox"
+                             Grid.Row="3"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="8,2,8,10"
+                             ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             SelectionChanged="ChatListBox_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="RowBd"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="9,8"
+                                        Margin="0,0,0,2"
+                                        Cursor="Hand">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid Grid.Row="0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Ellipse x:Name="StatusDot"
+                                                     Grid.Column="0"
+                                                     Width="6" Height="6"
+                                                     Margin="0,0,8,0"
+                                                     VerticalAlignment="Center"
+                                                     Fill="{StaticResource Ink6Brush}" />
+
+                                            <TextBlock x:Name="TitleTxt"
+                                                       Grid.Column="1"
+                                                       Text="{Binding Title}"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource Ink2Brush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" />
+
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding DisplayLength}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource Ink5Brush}"
+                                                       Margin="8,0,0,0"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <Grid Grid.Row="1" Margin="14,3,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding Workspace}"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource Ink6Brush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <Border x:Name="SubBadge"
+                                                        Background="#1A222B"
+                                                        CornerRadius="3"
+                                                        Padding="5,0"
+                                                        Margin="0,0,6,0"
+                                                        Visibility="Collapsed">
+                                                    <TextBlock Text="{Binding SubagentBadge}"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource AccentValBrush}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding TimeAgoLabel}"
+                                                           FontSize="10.5"
+                                                           Foreground="{StaticResource Ink6Brush}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="live">
+                                        <Setter TargetName="StatusDot" Property="Fill" Value="{StaticResource DotGreenBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="idle">
+                                        <Setter TargetName="StatusDot" Property="Fill" Value="{StaticResource DotAmberBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SubagentCount, Converter={StaticResource ResourceKey=PositiveIntToBool}}" Value="True">
+                                        <Setter TargetName="SubBadge" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="RowBd" Property="Background" Value="#171717" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                        <Setter TargetName="RowBd" Property="Background" Value="{StaticResource SelectedBgBrush}" />
+                                        <Setter TargetName="RowBd" Property="BorderBrush" Value="#313B46" />
+                                        <Setter TargetName="TitleTxt" Property="Foreground" Value="{StaticResource Ink1Brush}" />
+                                        <Setter TargetName="StatusDot" Property="Fill" Value="{StaticResource SelectedDotBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+
+                <!-- Left Splitter -->
+                <GridSplitter Grid.Column="1" Width="1" Background="{StaticResource BorderChatBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+
+                <!-- MIDDLE PANE: Checkpoints + Messages Stream -->
+                <Grid Grid.Column="2" Background="{StaticResource ChatBgBrush}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="40" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Chat Header -->
+                    <Border Grid.Row="0"
+                            Background="{StaticResource TitlebarBrush}"
+                            BorderBrush="{StaticResource BorderBarBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="14,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BackToMainBtn"
+                                        Visibility="Collapsed"
+                                        Style="{StaticResource QuickBtnStyle}"
+                                        Height="24" Padding="8,0" Margin="0,0,10,0"
+                                        Click="BackToMainBtn_Click">
+                                    <TextBlock Text="← Main chat" FontSize="11" />
+                                </Button>
+                                <TextBlock x:Name="ActiveChatTitleText"
+                                           Text="Select a chat"
+                                           FontSize="13"
+                                           Foreground="{StaticResource Ink1Brush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxWidth="420"
+                                           VerticalAlignment="Center" />
+                                <TextBlock x:Name="ActiveChatMetaText"
+                                           Text=""
+                                           FontSize="11"
+                                           Foreground="{StaticResource AccentValBrush}"
+                                           Margin="10,0,0,0"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource QuickBtnStyle}"
+                                        Height="24" Padding="8,0" Margin="0,0,8,0"
+                                        ToolTip="Scroll to latest messages"
+                                        Click="ScrollToBottomBtn_Click">
+                                    <TextBlock Text="↓ Latest" FontSize="11" />
+                                </Button>
+                                <Border x:Name="SelectionPillBorder"
+                                        Background="#141414"
+                                        BorderBrush="{StaticResource BorderRuleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="8,3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="SelectionPillText"
+                                                   Text="Click messages to select"
+                                                   FontSize="11"
+                                                   Foreground="{StaticResource Ink3Brush}"
+                                                   VerticalAlignment="Center" />
+                                        <Button x:Name="ClearSelBtn"
+                                                Content="×"
+                                                Visibility="Collapsed"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Foreground="{StaticResource Ink4Brush}"
+                                                FontSize="12"
+                                                Margin="6,-1,0,0"
+                                                Padding="2,0"
+                                                Cursor="Hand"
+                                                Click="ClearSelection_Click" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Checkpoints / Steps Card (collapsible) -->
+                    <Border x:Name="CheckpointsCard"
+                            Grid.Row="1"
+                            Visibility="Collapsed"
+                            Background="#121212"
+                            BorderBrush="#242424"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Margin="14,10,14,2"
+                            Padding="12,9">
+                        <StackPanel>
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Checkpoints / Steps"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource Ink1Brush}" />
+                                    <TextBlock x:Name="CheckpointsSummaryText"
+                                               Text=""
+                                               FontSize="11"
+                                               Foreground="{StaticResource AccentStreamFgBrush}"
+                                               Margin="8,0,0,0" />
+                                </StackPanel>
+                                <Button x:Name="ToggleCheckpointsBtn"
+                                        Content="Hide"
+                                        HorizontalAlignment="Right"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Foreground="{StaticResource Ink4Brush}"
+                                        FontSize="11"
+                                        Cursor="Hand"
+                                        Click="ToggleCheckpointsBtn_Click" />
+                            </Grid>
+
+                            <StackPanel x:Name="CheckpointsBodyPanel" Margin="0,6,0,0">
+                                <TextBlock x:Name="CheckpointsIntroText"
+                                           Visibility="Collapsed"
+                                           TextWrapping="Wrap"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource Ink1Brush}"
+                                           Margin="0,0,0,6" />
+                                <ItemsControl x:Name="CheckpointsItemsControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                                <TextBlock x:Name="Sym"
+                                                           Text="{Binding StatusSymbol}"
+                                                           Width="16"
+                                                           FontSize="11.5"
+                                                           Foreground="{StaticResource Ink5Brush}" />
+                                                <TextBlock x:Name="Lbl"
+                                                           Text="{Binding Title}"
+                                                           FontSize="11.5"
+                                                           Foreground="{StaticResource Ink3Brush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding NormalizedStatus}" Value="done">
+                                                    <Setter TargetName="Sym" Property="Foreground" Value="{StaticResource DotGreenBrush}" />
+                                                    <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource Ink4Brush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding NormalizedStatus}" Value="in_progress">
+                                                    <Setter TargetName="Sym" Property="Foreground" Value="{StaticResource DotAmberBrush}" />
+                                                    <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource Ink1Brush}" />
+                                                    <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Messages List (Virtualized for low RAM & 60fps scrolling) -->
+                    <Grid Grid.Row="2">
+                        <ListBox x:Name="MessagesListBox"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="14,10,14,24"
+                                 ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.CanContentScroll="True"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 VirtualizingPanel.ScrollUnit="Pixel">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="MsgBd"
+                                            Background="Transparent"
+                                            BorderBrush="#242424"
+                                            BorderThickness="0,0,0,1"
+                                            CornerRadius="5"
+                                            Padding="13,11"
+                                            Margin="0,0,0,2"
+                                            Cursor="Hand"
+                                            MouseLeftButtonUp="MessageItem_MouseLeftButtonUp">
+                                        <StackPanel>
+                                            <!-- Header: checkbox + role + index + time -->
+                                            <Grid Margin="0,0,0,6">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border x:Name="ChkBox"
+                                                            Width="14" Height="14"
+                                                            CornerRadius="3"
+                                                            Background="#121212"
+                                                            BorderBrush="#353535"
+                                                            BorderThickness="1"
+                                                            Margin="0,0,8,0">
+                                                        <Path x:Name="ChkMark"
+                                                              Data="M2,5.5 L5,8.5 L10,2.5"
+                                                              Stroke="#090909"
+                                                              StrokeThickness="1.8"
+                                                              Visibility="Collapsed"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBlock x:Name="RoleTxt"
+                                                               Text="{Binding RoleLabel}"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{StaticResource AccentValBrush}" />
+                                                    <TextBlock Text="{Binding Index, StringFormat=' #{0}'}"
+                                                               FontSize="10.5"
+                                                               Foreground="{StaticResource Ink6Brush}"
+                                                               Margin="4,0,0,0" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding TimeLabel}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource Ink6Brush}"
+                                                           HorizontalAlignment="Right" />
+                                            </Grid>
+
+                                            <!-- Thinking Block -->
+                                            <Border Visibility="{Binding ThinkingVisibility}"
+                                                    Background="#121212"
+                                                    BorderBrush="#3A3A3A"
+                                                    BorderThickness="2,0,0,0"
+                                                    CornerRadius="3"
+                                                    Padding="9,6"
+                                                    Margin="0,0,0,7">
+                                                <TextBlock Text="{Binding ThinkingPreview}"
+                                                           FontSize="11.5"
+                                                           Foreground="{StaticResource Ink5Brush}"
+                                                           TextWrapping="Wrap"
+                                                           LineHeight="17" />
+                                            </Border>
+
+                                            <!-- Message Body -->
+                                            <TextBlock x:Name="BodyTxt"
+                                                       Text="{Binding DisplayText}"
+                                                       FontSize="12.5"
+                                                       Foreground="{StaticResource Ink2Brush}"
+                                                       TextWrapping="Wrap"
+                                                       LineHeight="19" />
+
+                                            <!-- Media Chips -->
+                                            <Border Visibility="{Binding MediaVisibility}"
+                                                    Background="#141414"
+                                                    BorderBrush="#242424"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="8,4"
+                                                    Margin="0,7,0,0"
+                                                    HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding MediaPreview}"
+                                                           FontFamily="{StaticResource MonoFont}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource AccentValBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </Border>
+
+                                            <!-- Tool Calls Block -->
+                                            <Border Visibility="{Binding ToolsVisibility}"
+                                                    Background="#101010"
+                                                    BorderBrush="#222222"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="9,7"
+                                                    Margin="0,8,0,0">
+                                                <TextBlock Text="{Binding ToolsPreview}"
+                                                           FontFamily="{StaticResource MonoFont}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource Ink4Brush}"
+                                                           TextWrapping="Wrap"
+                                                           LineHeight="16" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsUser}" Value="True">
+                                            <Setter TargetName="RoleTxt" Property="Foreground" Value="{StaticResource Ink5Brush}" />
+                                            <Setter TargetName="BodyTxt" Property="Foreground" Value="{StaticResource Ink1Brush}" />
+                                        </DataTrigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="MsgBd" Property="Background" Value="#121212" />
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                            <Setter TargetName="MsgBd" Property="Background" Value="{StaticResource SelectedBgBrush}" />
+                                            <Setter TargetName="MsgBd" Property="BorderBrush" Value="{StaticResource SelectedBorderBrush}" />
+                                            <Setter TargetName="MsgBd" Property="BorderThickness" Value="1" />
+                                            <Setter TargetName="ChkBox" Property="Background" Value="{StaticResource SelectedDotBrush}" />
+                                            <Setter TargetName="ChkBox" Property="BorderBrush" Value="{StaticResource SelectedDotBrush}" />
+                                            <Setter TargetName="ChkMark" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <!-- Loading / Empty Overlay -->
+                        <TextBlock x:Name="EmptyStateText"
+                                   Text="Pick an app and chat on the left to inspect &amp; copy."
+                                   Foreground="{StaticResource Ink5Brush}"
+                                   FontSize="12.5"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Visibility="Visible" />
+                    </Grid>
+                </Grid>
+
+                <!-- Right Splitter -->
+                <GridSplitter Grid.Column="3" Width="1" Background="{StaticResource BorderChatBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+
+                <!-- RIGHT PANE: Copy, Handoff & Subagent Options -->
+                <Grid Grid.Column="4" Background="{StaticResource SidebarBrush}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <ScrollViewer Grid.Row="0"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Padding="14,14,14,18">
+                        <StackPanel>
+
+                            <!-- Verbosity -->
+                            <TextBlock Text="Verbosity" FontSize="11" Foreground="{StaticResource Ink5Brush}" Margin="0,0,0,7" />
+                            <StackPanel Margin="0,0,0,15">
+                                <RadioButton x:Name="VerbMessagesRadio" GroupName="Verb" Style="{StaticResource OptionToggleStyle}" Content="Messages only" Margin="0,0,0,4" Checked="OptionChanged" />
+                                <RadioButton x:Name="VerbSummaryRadio" GroupName="Verb" Style="{StaticResource OptionToggleStyle}" Content="+ tool calls summarized" IsChecked="True" Margin="0,0,0,4" Checked="OptionChanged" />
+                                <RadioButton x:Name="VerbFullRadio" GroupName="Verb" Style="{StaticResource OptionToggleStyle}" Content="Full (args + outputs)" Checked="OptionChanged" />
+                            </StackPanel>
+
+                            <!-- Format -->
+                            <TextBlock Text="Format" FontSize="11" Foreground="{StaticResource Ink5Brush}" Margin="0,0,0,7" />
+                            <UniformGrid Columns="2" Margin="0,0,0,15">
+                                <RadioButton x:Name="FmtMdRadio" GroupName="Fmt" Style="{StaticResource CompactRadioStyle}" Content="Markdown" IsChecked="True" Margin="0,0,3,5" Checked="OptionChanged" />
+                                <RadioButton x:Name="FmtPlainRadio" GroupName="Fmt" Style="{StaticResource CompactRadioStyle}" Content="Plain text" Margin="3,0,0,5" Checked="OptionChanged" />
+                                <RadioButton x:Name="FmtJsonRadio" GroupName="Fmt" Style="{StaticResource CompactRadioStyle}" Content="JSON" Margin="0,0,3,0" Checked="OptionChanged" />
+                                <RadioButton x:Name="FmtHtmlRadio" GroupName="Fmt" Style="{StaticResource CompactRadioStyle}" Content="HTML" Margin="3,0,0,0" Checked="OptionChanged" />
+                            </UniformGrid>
+
+                            <!-- Quick Copy Last N Messages -->
+                            <TextBlock Text="Copy last messages (handoff)" FontSize="11" Foreground="{StaticResource Ink5Brush}" Margin="0,0,0,7" />
+                            <UniformGrid Columns="4" Margin="0,0,0,6">
+                                <Button Style="{StaticResource QuickBtnStyle}" Content="Last 1" Tag="1" Margin="0,0,3,0" Click="QuickCopyLast_Click" />
+                                <Button Style="{StaticResource QuickBtnStyle}" Content="Last 2" Tag="2" Margin="2,0,2,0" Click="QuickCopyLast_Click" />
+                                <Button Style="{StaticResource QuickBtnStyle}" Content="Last 3" Tag="3" Margin="2,0,2,0" Click="QuickCopyLast_Click" />
+                                <Button Style="{StaticResource QuickBtnStyle}" Content="Last 5" Tag="5" Margin="3,0,0,0" Click="QuickCopyLast_Click" />
+                            </UniformGrid>
+                            <Grid Margin="0,0,0,15">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="CustomLastBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource DarkTextBoxStyle}"
+                                         Text="10"
+                                         Margin="0,0,5,0"
+                                         ToolTip="Custom number of latest messages" />
+                                <Button Grid.Column="1"
+                                        Style="{StaticResource QuickBtnStyle}"
+                                        Padding="10,0"
+                                        Content="Copy last N"
+                                        Click="CopyCustomLast_Click" />
+                            </Grid>
+
+                            <!-- Clean Copy From Last User Turn(s) -->
+                            <TextBlock Text="From last user msg → end (clean)"
+                                       FontSize="11"
+                                       Foreground="{StaticResource AccentValBrush}"
+                                       ToolTip="Selects and copies user + assistant text messages from the Nth-last user message to the end, without thinking or tool calls."
+                                       Margin="0,0,0,7" />
+                            <UniformGrid Columns="3" Margin="0,0,0,6">
+                                <Button Style="{StaticResource QuickBtnStyle}" Content="1 user" Tag="1" Margin="0,0,3,0" ToolTip="Select &amp; copy cleanly from the last user message to end" Click="CopyFromLastUser_Click" />
+                                <Button Style="{StaticResource QuickBtnStyle}" Content="2 users" Tag="2" Margin="2,0,2,0" ToolTip="Select &amp; copy cleanly from the last 2 user messages to end" Click="CopyFromLastUser_Click" />
+                                <Button Style="{StaticResource QuickBtnStyle}" Content="3 users" Tag="3" Margin="3,0,0,0" ToolTip="Select &amp; copy cleanly from the last 3 user messages to end" Click="CopyFromLastUser_Click" />
+                            </UniformGrid>
+                            <Grid Margin="0,0,0,15">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="CustomUserTurnsBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource DarkTextBoxStyle}"
+                                         Text="1"
+                                         Margin="0,0,5,0"
+                                         ToolTip="Number of latest user turns to include to the end" />
+                                <Button Grid.Column="1"
+                                        Style="{StaticResource QuickBtnStyle}"
+                                        Padding="10,0"
+                                        Content="Select &amp; copy"
+                                        Click="CopyFromCustomUser_Click" />
+                            </Grid>
+
+                            <!-- Include Toggles -->
+                            <TextBlock Text="View &amp; Include" FontSize="11" Foreground="{StaticResource Ink5Brush}" Margin="0,0,0,6" />
+                            <StackPanel Margin="0,0,0,15">
+                                <CheckBox x:Name="OptHideToolOnly" Style="{StaticResource SwitchCheckBoxStyle}" Content="Hide tool-only turns" IsChecked="True" Checked="HideToolOnlyChanged" Unchecked="HideToolOnlyChanged" />
+                                <CheckBox x:Name="OptCheckpoints" Style="{StaticResource SwitchCheckBoxStyle}" Content="Checkpoints / steps" IsChecked="True" Checked="OptionChanged" Unchecked="OptionChanged" />
+                                <CheckBox x:Name="OptMedia" Style="{StaticResource SwitchCheckBoxStyle}" Content="Include media" IsChecked="True" Checked="OptionChanged" Unchecked="OptionChanged" />
+                                <CheckBox x:Name="OptThinking" Style="{StaticResource SwitchCheckBoxStyle}" Content="Copy thinking" IsChecked="False" Checked="OptionChanged" Unchecked="OptionChanged" />
+                                <CheckBox x:Name="OptHandoffHeader" Style="{StaticResource SwitchCheckBoxStyle}" Content="Handoff prompt header" IsChecked="True" Checked="OptionChanged" Unchecked="OptionChanged" />
+                                <CheckBox x:Name="OptSelectMode" Style="{StaticResource SwitchCheckBoxStyle}" Content="Select messages to copy" IsChecked="True" Checked="OptionChanged" Unchecked="OptionChanged" />
+                            </StackPanel>
+
+                            <!-- Subagents Section -->
+                            <Border x:Name="SubagentsSection"
+                                    Visibility="Collapsed"
+                                    BorderBrush="{StaticResource BorderRuleBrush}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="0,12,0,4">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,6">
+                                        <TextBlock x:Name="SubagentsHeaderText"
+                                                   Text="Subagents (0)"
+                                                   FontSize="11"
+                                                   Foreground="{StaticResource AccentValBrush}" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="All" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Ink4Brush}" FontSize="10.5" Cursor="Hand" Margin="0,0,8,0" Click="SubagentsSelectAll_Click" />
+                                            <Button Content="None" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Ink4Brush}" FontSize="10.5" Cursor="Hand" Click="SubagentsSelectNone_Click" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="Include last messages per subagent" FontSize="10.5" Foreground="{StaticResource Ink5Brush}" Margin="0,0,0,5" />
+                                    <UniformGrid Columns="4" Margin="0,0,0,8">
+                                        <RadioButton x:Name="SubN1" GroupName="SubN" Style="{StaticResource CompactRadioStyle}" Height="25" Content="1" Tag="1" Margin="0,0,2,0" Checked="SubN_Checked" />
+                                        <RadioButton x:Name="SubN3" GroupName="SubN" Style="{StaticResource CompactRadioStyle}" Height="25" Content="3" Tag="3" IsChecked="True" Margin="2,0,2,0" Checked="SubN_Checked" />
+                                        <RadioButton x:Name="SubN5" GroupName="SubN" Style="{StaticResource CompactRadioStyle}" Height="25" Content="5" Tag="5" Margin="2,0,2,0" Checked="SubN_Checked" />
+                                        <RadioButton x:Name="SubNAll" GroupName="SubN" Style="{StaticResource CompactRadioStyle}" Height="25" Content="All" Tag="0" Margin="2,0,0,0" Checked="SubN_Checked" />
+                                    </UniformGrid>
+
+                                    <ItemsControl x:Name="SubagentsListControl">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#151515"
+                                                        BorderBrush="#232323"
+                                                        BorderThickness="1"
+                                                        CornerRadius="5"
+                                                        Padding="8,6"
+                                                        Margin="0,0,0,4">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <CheckBox Grid.Column="0"
+                                                                  Style="{StaticResource SmallCheckBoxStyle}"
+                                                                  IsChecked="{Binding IsIncluded, Mode=TwoWay}"
+                                                                  Margin="0,0,8,0"
+                                                                  VerticalAlignment="Center" />
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding DisplayTitle}"
+                                                                       FontSize="11.5"
+                                                                       Foreground="{StaticResource Ink2Brush}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding DisplayCount}"
+                                                                       FontSize="10"
+                                                                       Foreground="{StaticResource Ink5Brush}" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="2"
+                                                                Style="{StaticResource QuickBtnStyle}"
+                                                                Height="22"
+                                                                Padding="7,0"
+                                                                Margin="6,0,0,0"
+                                                                Content="View"
+                                                                Tag="{Binding}"
+                                                                Click="InspectSubagent_Click" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Bottom Action Footer -->
+                    <Border Grid.Row="1"
+                            BorderBrush="{StaticResource BorderRuleBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="14,11,14,13">
+                        <StackPanel>
+                            <Button x:Name="CopyPrimaryBtn"
+                                    Style="{StaticResource PrimaryBtnStyle}"
+                                    Click="CopyPrimaryBtn_Click"
+                                    Margin="0,0,0,7">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="M9,9 L22,9 L22,22 L9,22 Z M5,15 L4,15 A2,2 0 0,1 2,13 L2,4 A2,2 0 0,1 4,2 L13,2 A2,2 0 0,1 15,4 L15,5"
+                                          Stroke="{StaticResource Ink1Brush}"
+                                          StrokeThickness="1.6"
+                                          Width="13" Height="13" Stretch="Uniform"
+                                          Margin="0,0,7,0" />
+                                    <TextBlock x:Name="CopyPrimaryLabel" Text="Copy chat" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <UniformGrid Columns="2">
+                                <Button Style="{StaticResource SecondaryBtnStyle}"
+                                        Content="Copy whole chat"
+                                        Margin="0,0,3,0"
+                                        Click="CopyWholeBtn_Click" />
+                                <Button Style="{StaticResource SecondaryBtnStyle}"
+                                        Margin="3,0,0,0"
+                                        Click="ExportBtn_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="M21,15 L21,19 A2,2 0 0,1 19,21 L5,21 A2,2 0 0,1 3,19 L3,15 M7,10 L12,15 L17,10 M12,15 L12,3"
+                                              Stroke="{StaticResource Ink2Brush}"
+                                              StrokeThickness="1.6"
+                                              Width="12" Height="12" Stretch="Uniform"
+                                              Margin="0,0,6,0" />
+                                        <TextBlock Text="Export" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Subtle Toast Notification -->
+            <Border x:Name="ToastBorder"
+                    Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,0,20"
+                    Background="#1A1A1A"
+                    BorderBrush="#333333"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14,7"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False">
+                <TextBlock x:Name="ToastText"
+                           Text=""
+                           FontSize="12"
+                           Foreground="{StaticResource Ink1Brush}" />
+            </Border>
+        </Grid>
+    </Border>
+</Window>
