@@ -14,6 +14,7 @@ public interface IChatProvider
     List<ChatSummary> ListChats(int maxCount = 80);
     ChatDetail LoadChat(ChatSummary summary);
     ChatDetail LoadSubagent(SubagentInfo subagent);
+    List<MemoryItem> ListGlobalMemories();
 }
 
 internal static class ProviderHelpers
@@ -238,5 +239,98 @@ internal static class ProviderHelpers
     {
         for (int i = 0; i < messages.Count; i++)
             messages[i].Index = i + 1;
+    }
+
+    public static MemoryItem? ReadMarkdownMemoryFile(string filePath, string appId, string scope, string projectName = "", bool defaultIncluded = true)
+    {
+        try
+        {
+            if (!File.Exists(filePath)) return null;
+            var fi = new FileInfo(filePath);
+            if (fi.Length == 0 || fi.Length > 512 * 1024) return null;
+
+            string raw;
+            using (var sr = OpenSharedRead(filePath))
+                raw = sr.ReadToEnd().Trim();
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+
+            string title = Path.GetFileNameWithoutExtension(filePath);
+            string desc = "";
+            string body = raw;
+
+            // Parse optional YAML frontmatter (--- ... ---) used by Claude/Cursor memories & rules
+            if (raw.StartsWith("---"))
+            {
+                var endIdx = raw.IndexOf("\n---", 3, StringComparison.Ordinal);
+                if (endIdx > 0)
+                {
+                    var fm = raw[3..endIdx];
+                    var afterEnd = raw.IndexOf('\n', endIdx + 4);
+                    body = afterEnd >= 0 ? raw[(afterEnd + 1)..].Trim() : "";
+
+                    foreach (var line in fm.Split('\n'))
+                    {
+                        var trimmed = line.Trim();
+                        if (trimmed.StartsWith("name:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var v = trimmed[5..].Trim().Trim('"', '\'');
+                            if (!string.IsNullOrWhiteSpace(v)) title = v;
+                        }
+                        else if (trimmed.StartsWith("description:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var v = trimmed[12..].Trim().Trim('"', '\'');
+                            if (!string.IsNullOrWhiteSpace(v)) desc = v;
+                        }
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(body)) body = raw;
+
+            return new MemoryItem
+            {
+                Id = $"{appId}:{scope}:{filePath}",
+                AppId = appId,
+                Title = CleanTitle(title, Path.GetFileName(filePath)),
+                Description = desc,
+                Scope = scope,
+                ProjectName = projectName,
+                Content = body,
+                FilePath = filePath,
+                LastUpdated = new DateTimeOffset(fi.LastWriteTimeUtc, TimeSpan.Zero),
+                IsIncluded = defaultIncluded
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static List<MemoryItem> ReadMemoryFolder(string folderPath, string appId, string scope, string projectName = "", bool defaultIncluded = true, string searchPattern = "*.md")
+    {
+        var list = new List<MemoryItem>();
+        if (!Directory.Exists(folderPath)) return list;
+
+        try
+        {
+            var files = Directory.EnumerateFiles(folderPath, searchPattern, SearchOption.TopDirectoryOnly)
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .ToList();
+
+            // If MEMORY.md is only an index alongside dedicated topic files, skip duplicating it unless it's the only file
+            bool hasTopicFiles = files.Any(f => !string.Equals(Path.GetFileName(f), "MEMORY.md", StringComparison.OrdinalIgnoreCase));
+
+            foreach (var f in files)
+            {
+                if (hasTopicFiles && string.Equals(Path.GetFileName(f), "MEMORY.md", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var item = ReadMarkdownMemoryFile(f, appId, scope, projectName, defaultIncluded);
+                if (item != null) list.Add(item);
+            }
+        }
+        catch { }
+
+        return list;
     }
 }

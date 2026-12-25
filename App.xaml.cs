@@ -43,8 +43,9 @@ public partial class App : Application
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var chats = p.ListChats(20);
+            var globalMems = p.ListGlobalMemories();
             var listMs = sw.ElapsedMilliseconds;
-            lines.Add($"[{p.Info.Name}] available={p.Info.IsAvailable} listed={chats.Count} ({listMs}ms)");
+            lines.Add($"[{p.Info.Name}] available={p.Info.IsAvailable} listed={chats.Count} globalMemories={globalMems.Count} ({listMs}ms)");
             if (chats.Count > 0)
             {
                 // Prefer a chat with subagents if one exists in the top 10, else the latest
@@ -53,7 +54,7 @@ public partial class App : Application
                 var detail = p.LoadChat(pick);
                 var loadMs = sw.ElapsedMilliseconds;
                 int cpCount = detail.Checkpoints?.Items.Count ?? 0;
-                lines.Add($"  Loaded '{detail.Summary.Title}' -> {detail.Messages.Count} msgs, {cpCount} checkpoints, {detail.Subagents.Count} subagents ({loadMs}ms)");
+                lines.Add($"  Loaded '{detail.Summary.Title}' -> {detail.Messages.Count} msgs, {cpCount} checkpoints, {detail.Memories.Count} memories, {detail.Subagents.Count} subagents ({loadMs}ms)");
 
                 var subDetails = new List<(SubagentInfo, ChatDetail)>();
                 foreach (var sub in detail.Subagents.Take(2))

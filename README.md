@@ -18,6 +18,9 @@ Built specifically for the multi-agent workflow: when **Claude Code**, **Cursor*
   - **Copy from user message → end (clean)**: Click `From last user message`, `From 2nd last user message`, `From 3rd last user message`, or any custom Nth last user message to highlight and copy every user + assistant text message from that point to the end — stripping thinking and tool-call clutter automatically.
   - **Copy last N messages**: Quick buttons for `Last 1`, `Last 2`, `Last 3`, `Last 5`, or any custom `N`.
   - **Hide tool-only turns**: Filters out empty intermediate tool-call turns so you see only the messages meant for the user.
+- **Per-Chat, Per-Project & Global Memories**:
+  - Automatically discovers saved memories, rules, and artifacts across apps (Claude `~/.claude/projects/*/memory/*.md` & `CLAUDE.md`, Antigravity `brain/<id>/*.md` & `knowledge/` & `GEMINI.md`, Cursor `~/.cursor/rules/*.mdc` & `plans/*.plan.md`, Codex `memories_1.sqlite` & `goals_1.sqlite` & `rules/`, opencode `instruction_entry`, pi `APPEND_SYSTEM.md`/`MEMORY.md`, dsh `MEMORY.md`/`profiles`).
+  - Toggle **Include memories** to include checked memories directly in your handoff copy, copy checked memories standalone, or open **App memories** / **All memories** to browse and copy memories across all projects and apps.
 - **Checkpoints / Steps Preservation**:
   - Automatically extracts active step checklists and todo plans (`update_steps`, `mcp__ccd_turn__update_plan`, `TodoWrite`, Cursor `todos`, opencode `todo`, `update_plan`) and displays them in a collapsible card above the transcript.
   - Toggle **Checkpoints / steps** to include `[x]`, `[/]`, and `[ ]` progress at the top of your copied handoff.

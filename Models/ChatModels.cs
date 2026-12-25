@@ -198,12 +198,53 @@ public sealed class SubagentInfo : INotifyPropertyChanged
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
+public sealed class MemoryItem : INotifyPropertyChanged
+{
+    private bool _isIncluded = true;
+
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public string AppId { get; init; } = "";
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Scope { get; set; } = "Project"; // Chat | Project | Global
+    public string ProjectName { get; set; } = "";
+    public string Content { get; set; } = "";
+    public string FilePath { get; set; } = "";
+    public DateTimeOffset LastUpdated { get; set; }
+
+    public bool IsIncluded
+    {
+        get => _isIncluded;
+        set
+        {
+            if (_isIncluded != value)
+            {
+                _isIncluded = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public string ScopeBadge => string.IsNullOrWhiteSpace(ProjectName) || Scope == "Chat"
+        ? Scope
+        : $"{Scope} · {ProjectName}";
+
+    public string SizeLabel => Content.Length >= 1000
+        ? $"{Content.Length / 1000.0:0.0}k chars"
+        : $"{Content.Length} chars";
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
 public sealed class ChatDetail
 {
     public ChatSummary Summary { get; init; } = new();
     public List<ChatMessage> Messages { get; init; } = new();
     public CheckpointState? Checkpoints { get; set; }
     public List<SubagentInfo> Subagents { get; init; } = new();
+    public List<MemoryItem> Memories { get; init; } = new();
 }
 
 public sealed class CopyOptions
@@ -212,6 +253,7 @@ public sealed class CopyOptions
     public ExportFormat Format { get; set; } = ExportFormat.Markdown;
     public bool HideToolOnlyTurns { get; set; } = true;
     public bool IncludeCheckpoints { get; set; } = true;
+    public bool IncludeMemories { get; set; } = true;
     public bool IncludeMedia { get; set; } = true;
     public bool CopyThinking { get; set; } = false;
     public bool IncludeHandoffHeader { get; set; } = true;

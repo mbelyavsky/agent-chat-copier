@@ -110,14 +110,37 @@ public sealed class CursorProvider : IChatProvider
         summary.MessageCount = messages.Count;
         summary.LengthLabel = $"{messages.Count} msgs";
         summary.SubagentCount = subagents.Count;
+        var memories = ListGlobalMemories();
+        foreach (var m in memories) m.IsIncluded = false; // opt-in per chat since rules/plans are global
 
         return new ChatDetail
         {
             Summary = summary,
             Messages = messages,
             Checkpoints = checkpoints,
-            Subagents = subagents
+            Subagents = subagents,
+            Memories = memories
         };
+    }
+
+    public List<MemoryItem> ListGlobalMemories()
+    {
+        var list = new List<MemoryItem>();
+        var cursorRoot = Path.Combine(ProviderHelpers.UserHome, ".cursor");
+        if (!Directory.Exists(cursorRoot)) return list;
+
+        // Global rules (~/.cursor/rules/*.mdc and *.md)
+        var rulesDir = Path.Combine(cursorRoot, "rules");
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(rulesDir, Info.Id, "Global", "rules", defaultIncluded: true, searchPattern: "*.mdc"));
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(rulesDir, Info.Id, "Global", "rules", defaultIncluded: true, searchPattern: "*.md"));
+
+        // Global memories if present
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(cursorRoot, "memories"), Info.Id, "Global", "memories", defaultIncluded: true));
+
+        // Saved Cursor plans (~/.cursor/plans/*.plan.md)
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(cursorRoot, "plans"), Info.Id, "Project", "plans", defaultIncluded: false, searchPattern: "*.md"));
+
+        return list.OrderByDescending(m => m.LastUpdated).ToList();
     }
 
     public ChatDetail LoadSubagent(SubagentInfo subagent)

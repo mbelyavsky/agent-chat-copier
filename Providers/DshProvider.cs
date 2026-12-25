@@ -113,8 +113,22 @@ public sealed class DshProvider : IChatProvider
             Summary = summary,
             Messages = messages,
             Checkpoints = checkpoints,
-            Subagents = subagents
+            Subagents = subagents,
+            Memories = ListGlobalMemories().Select(m => { m.IsIncluded = false; return m; }).ToList()
         };
+    }
+
+    public List<MemoryItem> ListGlobalMemories()
+    {
+        var list = new List<MemoryItem>();
+        foreach (var fname in new[] { "MEMORY.md", "AGENTS.md" })
+        {
+            var item = ProviderHelpers.ReadMarkdownMemoryFile(Path.Combine(_dshDir, fname), Info.Id, "Global", "", defaultIncluded: true);
+            if (item != null) list.Add(item);
+        }
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(_dshDir, "memories"), Info.Id, "Global", "", defaultIncluded: true));
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(_dshDir, "profiles"), Info.Id, "Global", "profiles", defaultIncluded: true));
+        return list.OrderByDescending(m => m.LastUpdated).ToList();
     }
 
     public ChatDetail LoadSubagent(SubagentInfo subagent)

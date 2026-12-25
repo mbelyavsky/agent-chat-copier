@@ -70,8 +70,22 @@ public sealed class PiAgentProvider : IChatProvider
         {
             Summary = summary,
             Messages = messages,
-            Checkpoints = checkpoints
+            Checkpoints = checkpoints,
+            Memories = ListGlobalMemories().Select(m => { m.IsIncluded = false; return m; }).ToList()
         };
+    }
+
+    public List<MemoryItem> ListGlobalMemories()
+    {
+        var list = new List<MemoryItem>();
+        var piAgentDir = Path.Combine(ProviderHelpers.UserHome, ".pi", "agent");
+        foreach (var fname in new[] { "APPEND_SYSTEM.md", "MEMORY.md", "AGENTS.md" })
+        {
+            var item = ProviderHelpers.ReadMarkdownMemoryFile(Path.Combine(piAgentDir, fname), Info.Id, "Global", "", defaultIncluded: true);
+            if (item != null) list.Add(item);
+        }
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(piAgentDir, "memories"), Info.Id, "Global", "", defaultIncluded: true));
+        return list.OrderByDescending(m => m.LastUpdated).ToList();
     }
 
     public ChatDetail LoadSubagent(SubagentInfo subagent) => LoadChat(new ChatSummary

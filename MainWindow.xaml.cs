@@ -41,6 +41,8 @@ public partial class MainWindow : Window
     private IChatProvider? _activeProvider;
     private ChatDetail? _mainChatDetail;
     private ChatDetail? _viewedDetail; // either _mainChatDetail or an inspected subagent
+    private List<MemoryItem> _browserMemories = new();
+    private string _browserMemoriesTitle = "Memories";
     private int _lastClickedMessageIndex = -1;
     private int _subagentLastN = 3;
     private bool _isInitialized;
@@ -164,6 +166,10 @@ public partial class MainWindow : Window
 
         ApplyChatFilter(chats);
         TitleStatusText.Text = $"{provider.Info.Name} · {chats.Count} chats";
+        MemoriesBrowserPanel.Visibility = Visibility.Collapsed;
+
+        // Update quick memory count button in background
+        _ = UpdateAppMemoryCountAsync(provider);
 
         if (ChatListBox.Items.Count > 0)
         {
@@ -173,6 +179,13 @@ public partial class MainWindow : Window
         {
             ClearLoadedChat($"No local chats found for {provider.Info.Name}.");
         }
+    }
+
+    private async Task UpdateAppMemoryCountAsync(IChatProvider provider)
+    {
+        var mems = await Task.Run(() => provider.ListGlobalMemories());
+        if (_activeProvider == provider)
+            AppMemoriesBtn.Content = mems.Count > 0 ? $"App memories ({mems.Count})" : "App memories";
     }
 
     private void ApplyChatFilter(List<ChatSummary>? source = null)
@@ -216,7 +229,9 @@ public partial class MainWindow : Window
         if (ChatListBox.SelectedItem != summary) return;
 
         _mainChatDetail = detail;
+        MemoriesBrowserPanel.Visibility = Visibility.Collapsed;
         DisplayChatDetail(detail, isSubagentView: false);
+        PopulateMemoriesPanel(detail);
         PopulateSubagentsPanel(detail);
     }
 
@@ -309,6 +324,21 @@ public partial class MainWindow : Window
         }
     }
 
+    private void PopulateMemoriesPanel(ChatDetail mainDetail)
+    {
+        if (mainDetail.Memories.Count > 0)
+        {
+            MemoriesSection.Visibility = Visibility.Visible;
+            MemoriesHeaderText.Text = $"Memories ({mainDetail.Memories.Count})";
+            ChatMemoriesListControl.ItemsSource = mainDetail.Memories;
+        }
+        else
+        {
+            MemoriesSection.Visibility = Visibility.Collapsed;
+            ChatMemoriesListControl.ItemsSource = null;
+        }
+    }
+
     private void PopulateSubagentsPanel(ChatDetail mainDetail)
     {
         if (mainDetail.Subagents.Count > 0)
@@ -332,6 +362,7 @@ public partial class MainWindow : Window
         ActiveChatTitleText.Text = "No chat selected";
         ActiveChatMetaText.Text = "";
         CheckpointsCard.Visibility = Visibility.Collapsed;
+        MemoriesSection.Visibility = Visibility.Collapsed;
         SubagentsSection.Visibility = Visibility.Collapsed;
         BackToMainBtn.Visibility = Visibility.Collapsed;
         EmptyStateText.Text = message;
@@ -356,6 +387,7 @@ public partial class MainWindow : Window
             Format = fmt,
             HideToolOnlyTurns = OptHideToolOnly.IsChecked == true,
             IncludeCheckpoints = OptCheckpoints.IsChecked == true,
+            IncludeMemories = OptMemories.IsChecked == true,
             IncludeMedia = OptMedia.IsChecked == true,
             CopyThinking = OptThinking.IsChecked == true,
             IncludeHandoffHeader = OptHandoffHeader.IsChecked == true,
@@ -478,19 +510,30 @@ public partial class MainWindow : Window
 
         var opts = GetCurrentCopyOptions();
         var subs = await LoadIncludedSubagentsAsync();
-        var output = TranscriptFormatter.Format(_viewedDetail, slice, subs, opts);
+        var mems = GetIncludedChatMemories(opts);
+        var output = TranscriptFormatter.Format(_viewedDetail, slice, subs, opts, mems);
 
         try
         {
             Clipboard.SetText(output);
-            var subNote = subs.Count > 0 ? $" + {subs.Count} subagent{(subs.Count == 1 ? "" : "s")}" : "";
+            var extras = new List<string>();
+            if (mems.Count > 0) extras.Add($"{mems.Count} mem");
+            if (subs.Count > 0) extras.Add($"{subs.Count} sub");
+            var extraNote = extras.Count > 0 ? $" + {string.Join(", ", extras)}" : "";
             var approxTokens = Math.Max(1, output.Length / 4);
-            ShowToast($"{labelPrefix} ({slice.Count} msg{(slice.Count == 1 ? "" : "s")}{subNote} · ~{approxTokens:N0} tok)");
+            ShowToast($"{labelPrefix} ({slice.Count} msg{(slice.Count == 1 ? "" : "s")}{extraNote} · ~{approxTokens:N0} tok)");
         }
         catch (Exception ex)
         {
             ShowToast($"Clipboard error: {ex.Message}");
         }
+    }
+
+    private List<MemoryItem> GetIncludedChatMemories(CopyOptions opts)
+    {
+        if (!opts.IncludeMemories || _mainChatDetail == null || _viewedDetail != _mainChatDetail)
+            return new List<MemoryItem>();
+        return _mainChatDetail.Memories.Where(m => m.IsIncluded).ToList();
     }
 
     private async void QuickCopyLast_Click(object sender, RoutedEventArgs e)
@@ -603,7 +646,8 @@ public partial class MainWindow : Window
         var selected = _displayMessages.Where(m => m.IsSelected).Select(m => m.Source).ToList();
         var slice = selected.Count > 0 ? selected : _displayMessages.Select(m => m.Source).ToList();
         var subs = await LoadIncludedSubagentsAsync();
-        var output = TranscriptFormatter.Format(_viewedDetail, slice, subs, opts);
+        var mems = GetIncludedChatMemories(opts);
+        var output = TranscriptFormatter.Format(_viewedDetail, slice, subs, opts, mems);
 
         var (ext, filter) = opts.Format switch
         {
@@ -640,8 +684,122 @@ public partial class MainWindow : Window
 
     private void BackToMainBtn_Click(object sender, RoutedEventArgs e)
     {
+        MemoriesBrowserPanel.Visibility = Visibility.Collapsed;
         if (_mainChatDetail != null)
             DisplayChatDetail(_mainChatDetail, isSubagentView: false);
+    }
+
+    private async void AppMemoriesBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeProvider == null) return;
+        var provider = _activeProvider;
+        var mems = await Task.Run(() => provider.ListGlobalMemories());
+        ShowMemoriesBrowser(mems, $"{provider.Info.Name} Memories");
+    }
+
+    private async void AllMemoriesBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var all = await Task.Run(() => _providers.SelectMany(p => p.ListGlobalMemories()).OrderByDescending(m => m.LastUpdated).ToList());
+        ShowMemoriesBrowser(all, "All Apps Memories");
+    }
+
+    private void InspectMemory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not MemoryItem mem) return;
+        ShowMemoriesBrowser(new List<MemoryItem> { mem }, $"Memory: {mem.Title}");
+    }
+
+    private void ShowMemoriesBrowser(List<MemoryItem> memories, string title)
+    {
+        _browserMemories = memories;
+        _browserMemoriesTitle = title;
+        MemoriesBrowserListBox.ItemsSource = _browserMemories;
+        MemoriesBrowserPanel.Visibility = Visibility.Visible;
+        CheckpointsCard.Visibility = Visibility.Collapsed;
+        BackToMainBtn.Visibility = _mainChatDetail != null ? Visibility.Visible : Visibility.Collapsed;
+        ActiveChatTitleText.Text = title;
+        ActiveChatMetaText.Text = $"{memories.Count} item{(memories.Count == 1 ? "" : "s")}";
+        EmptyStateText.Visibility = memories.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (memories.Count == 0) EmptyStateText.Text = $"No local memories found for {title}.";
+        UpdateBrowserMemoriesSummary();
+    }
+
+    private void UpdateBrowserMemoriesSummary()
+    {
+        int sel = _browserMemories.Count(m => m.IsIncluded);
+        MemoriesBrowserSummaryText.Text = $"{sel} of {_browserMemories.Count} selected";
+    }
+
+    private void BrowserMemoryItem_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject dep && FindAncestor<CheckBox>(dep) != null)
+        {
+            UpdateBrowserMemoriesSummary();
+            return;
+        }
+        if (sender is FrameworkElement fe && fe.DataContext is MemoryItem mem)
+        {
+            mem.IsIncluded = !mem.IsIncluded;
+            UpdateBrowserMemoriesSummary();
+        }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current != null)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private void BrowserMemoriesAll_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var m in _browserMemories) m.IsIncluded = true;
+        UpdateBrowserMemoriesSummary();
+    }
+
+    private void BrowserMemoriesNone_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var m in _browserMemories) m.IsIncluded = false;
+        UpdateBrowserMemoriesSummary();
+    }
+
+    private void CopyBrowserMemories_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _browserMemories.Where(m => m.IsIncluded).ToList();
+        if (selected.Count == 0) selected = _browserMemories;
+        if (selected.Count == 0) { ShowToast("No memories to copy."); return; }
+
+        var opts = GetCurrentCopyOptions();
+        var text = TranscriptFormatter.FormatMemoriesOnly(selected, opts.Format, _browserMemoriesTitle);
+        Clipboard.SetText(text);
+        ShowToast($"Copied {selected.Count} memor{(selected.Count == 1 ? "y" : "ies")} (~{Math.Max(1, text.Length / 4):N0} tok)");
+    }
+
+    private void ChatMemoriesSelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mainChatDetail == null) return;
+        foreach (var m in _mainChatDetail.Memories) m.IsIncluded = true;
+    }
+
+    private void ChatMemoriesSelectNone_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mainChatDetail == null) return;
+        foreach (var m in _mainChatDetail.Memories) m.IsIncluded = false;
+    }
+
+    private void CopyChatMemoriesOnly_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mainChatDetail == null) return;
+        var selected = _mainChatDetail.Memories.Where(m => m.IsIncluded).ToList();
+        if (selected.Count == 0) { ShowToast("Check at least one memory first."); return; }
+
+        var opts = GetCurrentCopyOptions();
+        var text = TranscriptFormatter.FormatMemoriesOnly(selected, opts.Format, $"{_mainChatDetail.Summary.Title} — Memories");
+        Clipboard.SetText(text);
+        ShowToast($"Copied {selected.Count} memor{(selected.Count == 1 ? "y" : "ies")} (~{Math.Max(1, text.Length / 4):N0} tok)");
     }
 
     private void SubagentsSelectAll_Click(object sender, RoutedEventArgs e)

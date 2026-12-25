@@ -131,14 +131,88 @@ public sealed class AntigravityProvider : IChatProvider
 
         var subagents = DiscoverSubagents(summary.Id, referencedSubagentIds);
         summary.SubagentCount = subagents.Count;
+        var memories = DiscoverChatMemories(summary);
 
         return new ChatDetail
         {
             Summary = summary,
             Messages = messages,
             Checkpoints = checkpoints,
-            Subagents = subagents
+            Subagents = subagents,
+            Memories = memories
         };
+    }
+
+    public List<MemoryItem> ListGlobalMemories()
+    {
+        var list = new List<MemoryItem>();
+
+        var geminiMd = ProviderHelpers.ReadMarkdownMemoryFile(Path.Combine(ProviderHelpers.UserHome, ".gemini", "GEMINI.md"), Info.Id, "Global", "", defaultIncluded: true);
+        if (geminiMd != null) list.Add(geminiMd);
+
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(_root, "memories"), Info.Id, "Global", "", defaultIncluded: true));
+
+        // Knowledge items (~/.gemini/antigravity/knowledge/<ki>/artifacts/*.md)
+        var knowledgeDir = Path.Combine(_root, "knowledge");
+        if (Directory.Exists(knowledgeDir))
+        {
+            try
+            {
+                foreach (var kiDir in Directory.EnumerateDirectories(knowledgeDir))
+                {
+                    var kiName = Path.GetFileName(kiDir);
+                    var metaPath = Path.Combine(kiDir, "metadata.json");
+                    if (File.Exists(metaPath))
+                    {
+                        try
+                        {
+                            using var sr = ProviderHelpers.OpenSharedRead(metaPath);
+                            using var doc = JsonDocument.Parse(sr.ReadToEnd());
+                            var t = ProviderHelpers.GetString(doc.RootElement, "title");
+                            if (!string.IsNullOrWhiteSpace(t)) kiName = t;
+                        }
+                        catch { }
+                    }
+                    var artDir = Path.Combine(kiDir, "artifacts");
+                    if (Directory.Exists(artDir))
+                        list.AddRange(ProviderHelpers.ReadMemoryFolder(artDir, Info.Id, "Global", kiName, defaultIncluded: true));
+                }
+            }
+            catch { }
+        }
+
+        // Recent brain artifacts across chats (top 20)
+        if (Directory.Exists(_brainDir))
+        {
+            try
+            {
+                var mdFiles = Directory.EnumerateDirectories(_brainDir)
+                    .SelectMany(d => Directory.EnumerateFiles(d, "*.md", SearchOption.TopDirectoryOnly))
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .Take(20);
+                foreach (var f in mdFiles)
+                {
+                    var cid = Path.GetFileName(Path.GetDirectoryName(f) ?? "");
+                    var item = ProviderHelpers.ReadMarkdownMemoryFile(f, Info.Id, "Chat", cid[..Math.Min(8, cid.Length)], defaultIncluded: false);
+                    if (item != null) list.Add(item);
+                }
+            }
+            catch { }
+        }
+
+        return list.OrderByDescending(m => m.LastUpdated).ToList();
+    }
+
+    private List<MemoryItem> DiscoverChatMemories(ChatSummary summary)
+    {
+        var list = new List<MemoryItem>();
+        var chatDir = Path.Combine(_brainDir, summary.Id);
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(chatDir, Info.Id, "Chat", summary.Workspace, defaultIncluded: true));
+
+        var geminiMd = ProviderHelpers.ReadMarkdownMemoryFile(Path.Combine(ProviderHelpers.UserHome, ".gemini", "GEMINI.md"), Info.Id, "Global", "", defaultIncluded: false);
+        if (geminiMd != null) list.Add(geminiMd);
+
+        return list;
     }
 
     public ChatDetail LoadSubagent(SubagentInfo subagent)

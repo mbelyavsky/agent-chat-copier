@@ -140,14 +140,112 @@ public sealed class CodexProvider : IChatProvider
 
         var subagents = DiscoverSubagents(summary.Id, spawnedSubIds);
         summary.SubagentCount = subagents.Count;
+        var memories = DiscoverChatMemories(summary.Id);
 
         return new ChatDetail
         {
             Summary = summary,
             Messages = messages,
             Checkpoints = checkpoints,
-            Subagents = subagents
+            Subagents = subagents,
+            Memories = memories
         };
+    }
+
+    public List<MemoryItem> ListGlobalMemories()
+    {
+        var list = new List<MemoryItem>();
+        LoadCodexSqliteMemories(null, list, defaultIncluded: true);
+
+        var agentsMd = ProviderHelpers.ReadMarkdownMemoryFile(Path.Combine(_codexDir, "AGENTS.md"), Info.Id, "Global", "", defaultIncluded: true);
+        if (agentsMd != null) list.Add(agentsMd);
+
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(_codexDir, "memories"), Info.Id, "Global", "", defaultIncluded: true));
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(_codexDir, "rules"), Info.Id, "Global", "rules", defaultIncluded: true, searchPattern: "*.rules"));
+
+        return list.OrderByDescending(m => m.LastUpdated).ToList();
+    }
+
+    private List<MemoryItem> DiscoverChatMemories(string threadId)
+    {
+        var list = new List<MemoryItem>();
+        LoadCodexSqliteMemories(threadId, list, defaultIncluded: true);
+
+        var goalsDb = Path.Combine(_codexDir, "goals_1.sqlite");
+        if (File.Exists(goalsDb))
+        {
+            try
+            {
+                using var conn = ProviderHelpers.OpenReadOnlySqliteSafe(goalsDb);
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT goal_id, objective, status, updated_at_ms FROM thread_goals WHERE thread_id = $tid";
+                cmd.Parameters.AddWithValue("$tid", threadId);
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    var gid = r.IsDBNull(0) ? "" : r.GetString(0);
+                    var obj = r.IsDBNull(1) ? "" : r.GetString(1);
+                    var st = r.IsDBNull(2) ? "" : r.GetString(2);
+                    var upd = ProviderHelpers.FromUnixAuto(r.IsDBNull(3) ? 0 : r.GetInt64(3));
+                    if (!string.IsNullOrWhiteSpace(obj))
+                    {
+                        list.Add(new MemoryItem
+                        {
+                            Id = $"codex:goal:{gid}",
+                            AppId = Info.Id,
+                            Title = $"Goal ({st})",
+                            Scope = "Chat",
+                            Content = obj,
+                            LastUpdated = upd,
+                            IsIncluded = true
+                        });
+                    }
+                }
+            }
+            catch { }
+        }
+
+        return list;
+    }
+
+    private void LoadCodexSqliteMemories(string? threadId, List<MemoryItem> target, bool defaultIncluded)
+    {
+        var memDb = Path.Combine(_codexDir, "memories_1.sqlite");
+        if (!File.Exists(memDb)) return;
+        try
+        {
+            using var conn = ProviderHelpers.OpenReadOnlySqliteSafe(memDb);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = string.IsNullOrEmpty(threadId)
+                ? "SELECT thread_id, rollout_slug, raw_memory, rollout_summary, generated_at FROM stage1_outputs ORDER BY generated_at DESC LIMIT 60"
+                : "SELECT thread_id, rollout_slug, raw_memory, rollout_summary, generated_at FROM stage1_outputs WHERE thread_id = $tid ORDER BY generated_at DESC";
+            if (!string.IsNullOrEmpty(threadId))
+                cmd.Parameters.AddWithValue("$tid", threadId);
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var tid = r.IsDBNull(0) ? "" : r.GetString(0);
+                var slug = r.IsDBNull(1) ? "" : r.GetString(1);
+                var raw = r.IsDBNull(2) ? "" : r.GetString(2);
+                var sum = r.IsDBNull(3) ? "" : r.GetString(3);
+                var gen = ProviderHelpers.FromUnixAuto(r.IsDBNull(4) ? 0 : r.GetInt64(4));
+                var body = !string.IsNullOrWhiteSpace(raw) ? raw : sum;
+                if (string.IsNullOrWhiteSpace(body)) continue;
+
+                target.Add(new MemoryItem
+                {
+                    Id = $"codex:mem:{tid}:{slug}",
+                    AppId = Info.Id,
+                    Title = ProviderHelpers.CleanTitle(!string.IsNullOrWhiteSpace(slug) ? slug : body, $"Codex memory {tid[..Math.Min(6, tid.Length)]}"),
+                    Scope = string.IsNullOrEmpty(threadId) ? "Global" : "Chat",
+                    Content = body,
+                    LastUpdated = gen,
+                    IsIncluded = defaultIncluded
+                });
+            }
+        }
+        catch { }
     }
 
     public ChatDetail LoadSubagent(SubagentInfo subagent)

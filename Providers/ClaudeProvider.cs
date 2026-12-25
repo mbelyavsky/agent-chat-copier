@@ -147,14 +147,74 @@ public sealed class ClaudeProvider : IChatProvider
 
         var subagents = DiscoverSubagents(summary);
         summary.SubagentCount = subagents.Count;
+        var memories = DiscoverChatMemories(summary);
 
         return new ChatDetail
         {
             Summary = summary,
             Messages = messages,
             Checkpoints = checkpoints,
-            Subagents = subagents
+            Subagents = subagents,
+            Memories = memories
         };
+    }
+
+    public List<MemoryItem> ListGlobalMemories()
+    {
+        var list = new List<MemoryItem>();
+        var claudeRoot = Path.Combine(ProviderHelpers.UserHome, ".claude");
+
+        var globalMd = ProviderHelpers.ReadMarkdownMemoryFile(Path.Combine(claudeRoot, "CLAUDE.md"), Info.Id, "Global", "", defaultIncluded: true);
+        if (globalMd != null) list.Add(globalMd);
+
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(claudeRoot, "memory"), Info.Id, "Global", "", defaultIncluded: true));
+
+        if (Directory.Exists(_projectsDir))
+        {
+            try
+            {
+                foreach (var projDir in Directory.EnumerateDirectories(_projectsDir))
+                {
+                    var memDir = Path.Combine(projDir, "memory");
+                    if (!Directory.Exists(memDir)) continue;
+                    var rawProj = Path.GetFileName(projDir);
+                    var niceProj = FormatClaudeProjectName(rawProj);
+                    var scope = rawProj.EndsWith($"-{Environment.UserName}", StringComparison.OrdinalIgnoreCase) ? "Global" : "Project";
+                    list.AddRange(ProviderHelpers.ReadMemoryFolder(memDir, Info.Id, scope, niceProj, defaultIncluded: true));
+                }
+            }
+            catch { }
+        }
+
+        return list.OrderByDescending(m => m.LastUpdated).ToList();
+    }
+
+    private List<MemoryItem> DiscoverChatMemories(ChatSummary summary)
+    {
+        var list = new List<MemoryItem>();
+        var projDir = Path.GetDirectoryName(summary.SourcePath);
+        if (string.IsNullOrEmpty(projDir)) return list;
+
+        // 1. Per-session memories if present
+        var sessMemDir = Path.Combine(projDir, summary.Id, "session-memory");
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(sessMemDir, Info.Id, "Chat", summary.Workspace, defaultIncluded: true));
+
+        // 2. Per-project memories (~/.claude/projects/<project>/memory/*.md)
+        var projMemDir = Path.Combine(projDir, "memory");
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(projMemDir, Info.Id, "Project", summary.Workspace, defaultIncluded: true));
+
+        // 3. Global ~/.claude/CLAUDE.md (unchecked by default so per-chat copies stay concise unless opted in)
+        var globalMd = ProviderHelpers.ReadMarkdownMemoryFile(Path.Combine(ProviderHelpers.UserHome, ".claude", "CLAUDE.md"), Info.Id, "Global", "", defaultIncluded: false);
+        if (globalMd != null) list.Add(globalMd);
+
+        return list;
+    }
+
+    private static string FormatClaudeProjectName(string encoded)
+    {
+        if (string.IsNullOrWhiteSpace(encoded)) return "";
+        var parts = encoded.Split('-', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 0 ? parts[^1] : encoded;
     }
 
     public ChatDetail LoadSubagent(SubagentInfo subagent)

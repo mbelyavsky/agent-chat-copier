@@ -103,14 +103,63 @@ public sealed class OpenCodeProvider : IChatProvider
         summary.MessageCount = messages.Count;
         summary.LengthLabel = $"{messages.Count} msgs";
         summary.SubagentCount = subagents.Count;
+        var memories = LoadInstructionMemories(summary.Id);
 
         return new ChatDetail
         {
             Summary = summary,
             Messages = messages,
             Checkpoints = checkpoints,
-            Subagents = subagents
+            Subagents = subagents,
+            Memories = memories
         };
+    }
+
+    public List<MemoryItem> ListGlobalMemories()
+    {
+        var list = LoadInstructionMemories(null);
+        var cfgDir = Path.Combine(ProviderHelpers.UserHome, ".config", "opencode");
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(cfgDir, Info.Id, "Global", "", defaultIncluded: true));
+        list.AddRange(ProviderHelpers.ReadMemoryFolder(Path.Combine(cfgDir, "memories"), Info.Id, "Global", "", defaultIncluded: true));
+        return list.OrderByDescending(m => m.LastUpdated).ToList();
+    }
+
+    private List<MemoryItem> LoadInstructionMemories(string? sessionId)
+    {
+        var list = new List<MemoryItem>();
+        if (!File.Exists(_dbPath)) return list;
+        try
+        {
+            using var conn = ProviderHelpers.OpenReadOnlySqliteSafe(_dbPath);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = string.IsNullOrEmpty(sessionId)
+                ? "SELECT session_id, key, value, time_updated FROM instruction_entry WHERE removed = 0 ORDER BY time_updated DESC LIMIT 60"
+                : "SELECT session_id, key, value, time_updated FROM instruction_entry WHERE session_id = $sid AND removed = 0 ORDER BY time_updated DESC";
+            if (!string.IsNullOrEmpty(sessionId))
+                cmd.Parameters.AddWithValue("$sid", sessionId);
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var sid = r.IsDBNull(0) ? "" : r.GetString(0);
+                var key = r.IsDBNull(1) ? "" : r.GetString(1);
+                var val = r.IsDBNull(2) ? "" : r.GetString(2);
+                var upd = ProviderHelpers.FromUnixAuto(r.IsDBNull(3) ? 0 : r.GetInt64(3));
+                if (string.IsNullOrWhiteSpace(val)) continue;
+                list.Add(new MemoryItem
+                {
+                    Id = $"opencode:instr:{sid}:{key}",
+                    AppId = Info.Id,
+                    Title = ProviderHelpers.CleanTitle(key, "Instruction"),
+                    Scope = string.IsNullOrEmpty(sessionId) ? "Global" : "Chat",
+                    Content = val,
+                    LastUpdated = upd,
+                    IsIncluded = true
+                });
+            }
+        }
+        catch { }
+        return list;
     }
 
     public ChatDetail LoadSubagent(SubagentInfo subagent)
